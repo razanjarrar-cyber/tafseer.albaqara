@@ -6,6 +6,8 @@ const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 
 let AYAT = [];          // [{n,t,p,j}]
 let CLIPS = [];         // [{id,title,from,to,src,speaker,added,duration}]
+let MISC = [];          // tafseer from other surahs: [{id,surah,from,to,src,title,speaker,duration,added,pinned}]
+let SURAHS = [];        // [[name, ayahCount]] for surahs 1..114
 let current = null;     // clip being played
 
 const audio = $('#audio');
@@ -20,6 +22,8 @@ async function loadData() {
   let local = [];
   try { local = await (await fetch('data/clips.json', { cache: 'no-cache' })).json(); } catch {}
   CLIPS = local.map(c => ({ ...c, origin: 'repo' }));
+  try { SURAHS = await (await fetch('data/surahs.json')).json(); } catch {}
+  try { MISC = (await (await fetch('data/misc.json', { cache: 'no-cache' })).json()).map(c => ({ ...c, origin: 'repo' })); } catch {}
   render();
 }
 
@@ -27,8 +31,13 @@ function sortClips() {
   CLIPS.sort((a, b) => a.from - b.from || a.to - b.to || String(a.added || '').localeCompare(String(b.added || '')));
 }
 const clipsFor = n => CLIPS.filter(c => c.from <= n && n <= c.to);
-const rangeText = c => c.from === c.to ? `الآية ${ar(c.from)}` : `الآيات ${ar(c.from)}–${ar(c.to)}`;
-const pagesFor = c => [...new Set(AYAT.filter(a => a.n >= c.from && a.n <= c.to).map(a => a.p))];
+const isMisc = c => !!c.surah;
+const allClips = () => CLIPS.concat(MISC);
+const surahName = n => (SURAHS[n - 1] || [`رقم ${n}`])[0];
+const ayatText = c => c.from === c.to ? `الآية ${ar(c.from)}` : `الآيات ${ar(c.from)}–${ar(c.to)}`;
+const rangeText = c => (isMisc(c) ? `سورة ${surahName(c.surah)} · ` : '') + ayatText(c);
+const shareText = c => isMisc(c) ? `تفسير ${rangeText(c)}` : `تفسير سورة البقرة — ${rangeText(c)}`;
+const pagesFor = c => isMisc(c) ? [] : [...new Set(AYAT.filter(a => a.n >= c.from && a.n <= c.to).map(a => a.p))];
 const clipTitle = c => c.title || `تفسير ${rangeText(c)}`;
 const fmt = s => { if (!isFinite(s)) return '0:00'; s = Math.floor(s); const m = Math.floor(s / 60), x = s % 60; return `${m}:${String(x).padStart(2, '0')}`; };
 
@@ -37,7 +46,7 @@ function render() {
   sortClips();
   const covered = new Set(); CLIPS.forEach(c => { for (let i = c.from; i <= c.to; i++) covered.add(i); });
   $('#stats').textContent = `${ar(CLIPS.length)} تسجيل · ${ar(covered.size)} من ${ar(286)} آية مغطاة`;
-  renderTree(); renderList(); renderSaved();
+  renderTree(); renderList(); renderMisc(); renderSaved();
 }
 
 function renderTree() {
@@ -97,11 +106,53 @@ function clipCard(c) {
   const main = el('button', { class: 'clip-main' });
   const info = el('span', { class: 'info' });
   info.append(el('strong', {}, clipTitle(c)),
-    el('span', { class: 'muted' }, [rangeText(c), `صفحة ${pagesFor(c).map(ar).join('، ')}`, c.speaker, c.duration ? fmt(c.duration) : ''].filter(Boolean).join(' · ')));
+    el('span', { class: 'muted' }, [rangeText(c), pagesFor(c).length ? `صفحة ${pagesFor(c).map(ar).join('، ')}` : '', c.speaker, c.duration ? fmt(c.duration) : ''].filter(Boolean).join(' · ')));
   main.append(el('span', { class: 'play-ic' }, '▶'), info);
   main.onclick = () => { closeDialogs(); play(c, true); };
-  card.append(main, dlButton(c));
+  card.append(main);
+  const star = isMisc(c) && starButton(c); if (star) card.append(star);
+  card.append(dlButton(c));
   return card;
+}
+
+/* ---------- miscellaneous tafseer (other surahs): search + admin-pinned items on top ---------- */
+// Arabic-insensitive matching: no tashkeel, unified alef/ya/ta marbuta, Arabic digits -> western
+const norm = s => String(s || '').replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').replace(/[أإآٱ]/g, 'ا')
+  .replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).toLowerCase();
+const miscSorted = () => [...MISC].sort((a, b) => !!b.pinned - !!a.pinned || a.surah - b.surah || a.from - b.from || a.to - b.to);
+function miscMatches(c, q) {
+  const hay = norm(`سورة ${surahName(c.surah)} ${c.title} ${c.speaker}`);
+  return norm(q).split(/\s+/).filter(Boolean).every(t => /^\d+$/.test(t) ? (c.from <= +t && +t <= c.to) || c.surah === +t || hay.includes(t) : hay.includes(t));
+}
+function renderMisc() {
+  const root = $('#miscList'); if (!root) return; root.innerHTML = '';
+  const q = $('#miscSearch').value.trim();
+  const items = miscSorted().filter(c => !q || miscMatches(c, q));
+  if (!MISC.length) { root.append(el('p', { class: 'empty-note' }, isAdmin() ? 'لا توجد تفاسير متفرقة بعد. اضغطي "＋ إضافة" لرفع أول تسجيل.' : 'لا توجد تفاسير متفرقة بعد.')); return; }
+  if (!items.length) { root.append(el('p', { class: 'empty-note' }, `لا توجد نتائج لـ "${q}".`)); return; }
+  let last = null;
+  for (const c of items) {
+    const g = c.pinned ? '★ المثبّتة' : `سورة ${surahName(c.surah)}`;
+    if (g !== last) { root.append(el('h3', { class: 'group-h' + (c.pinned ? ' pin-h' : '') }, g)); last = g; }
+    root.append(clipCard(c));
+  }
+}
+$('#miscSearch').addEventListener('input', renderMisc);
+function starButton(c) {
+  const on = !!c.pinned;
+  if (!isAdmin()) return on ? el('span', { class: 'star on', 'aria-label': 'مثبّت' }, '★') : null;
+  const b = el('button', { class: 'star admin' + (on ? ' on' : ''), title: on ? 'إلغاء التثبيت' : 'تثبيت في الأعلى', 'aria-label': on ? 'إلغاء التثبيت' : 'تثبيت في الأعلى' }, on ? '★' : '☆');
+  b.onclick = e => { e.stopPropagation(); togglePin(c); };
+  return b;
+}
+async function togglePin(c) {
+  const on = !c.pinned;
+  c.pinned = on; renderMisc();
+  try {
+    await commitJSON('data/misc.json', list => { const x = list.find(i => i.id === c.id); if (x) x.pinned = on; return list; },
+      `${on ? 'Pin' : 'Unpin'} ${c.id}`);
+    toast(on ? 'تم التثبيت في الأعلى ✓ يظهر للجميع خلال دقيقتين.' : 'تم إلغاء التثبيت ✓');
+  } catch (err) { c.pinned = !on; renderMisc(); toast('تعذّر الحفظ: ' + err.message); }
 }
 
 function openAyah(a) {
@@ -128,14 +179,27 @@ function play(c, expand) {
     buildPages(c);
     setMediaSession(c);
     history.replaceState(null, '', '#clip=' + encodeURIComponent(c.id));
-    renderList(); paintPlayerDl();
+    renderList(); renderMisc(); paintPlayerDl();
   }
   audio.play().catch(() => {});
   $('#mini').hidden = false;
   if (expand) showPlayer(true);
 }
+const quranCache = {};
+const surahText = n => quranCache[n] || (quranCache[n] = fetch(`data/quran/${n}.json`).then(r => r.json()).catch(() => { delete quranCache[n]; return []; }));
 function buildPages(c) {
   const box = $('#pages'), dots = $('#pageDots'); box.innerHTML = ''; dots.innerHTML = '';
+  if (isMisc(c)) {
+    dots.hidden = true;
+    const f = el('figure', { class: 'surah-text' });
+    f.append(el('h3', {}, `سورة ${surahName(c.surah)}`), el('figcaption', {}, ayatText(c)));
+    const t = el('p', { class: 'ayah-text' }); f.append(t); box.append(f);
+    surahText(c.surah).then(vs => {
+      if (current !== c) return;
+      vs.slice(c.from - 1, c.to).forEach((v, i) => { t.append(v + ' '); t.append(el('span', { class: 'ayah-no' }, `﴿${ar(c.from + i)}﴾`), ' '); });
+    });
+    return;
+  }
   const ps = pagesFor(c);
   ps.forEach((p, i) => {
     const f = el('figure');
@@ -164,7 +228,7 @@ $('#speed').onclick = () => {
 };
 const updateSpeed = () => $('#speed').textContent = `${audio.playbackRate}×`;
 audio.addEventListener('ratechange', updateSpeed);
-$('#next').onclick = () => { const i = CLIPS.findIndex(c => c.id === current?.id); if (CLIPS[i + 1]) play(CLIPS[i + 1]); };
+$('#next').onclick = () => { const L = current && isMisc(current) ? miscSorted() : CLIPS; const i = L.findIndex(c => c.id === current?.id); if (L[i + 1]) play(L[i + 1]); };
 $('#seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.value / 1000 * audio.duration; };
 audio.addEventListener('timeupdate', () => {
   const r = audio.duration ? audio.currentTime / audio.duration : 0;
@@ -178,7 +242,7 @@ audio.addEventListener('ended', () => { if (current) store.set('pos:' + current.
 
 function setMediaSession(c) {
   if (!('mediaSession' in navigator)) return;
-  navigator.mediaSession.metadata = new MediaMetadata({ title: clipTitle(c), artist: c.speaker || 'تفسير سورة البقرة', album: rangeText(c),
+  navigator.mediaSession.metadata = new MediaMetadata({ title: clipTitle(c), artist: c.speaker || (isMisc(c) ? 'تفسير' : 'تفسير سورة البقرة'), album: rangeText(c),
     artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
   navigator.mediaSession.setActionHandler('seekbackward', () => $('#back').click());
   navigator.mediaSession.setActionHandler('seekforward', () => $('#fwd').click());
@@ -231,6 +295,7 @@ async function download(c) {
     await cache.put(absURL(c.src), new Response(blob, { headers: { 'Content-Type': blob.type, 'Content-Length': blob.size } }));
     // the mushaf pages for this clip, so they show offline too
     await Promise.all(pagesFor(c).map(p => cache.add(absURL(`pages/${String(p).padStart(2, '0')}.webp`)).catch(() => {})));
+    if (isMisc(c)) await cache.add(absURL(`data/quran/${c.surah}.json`)).catch(() => {}); // ayah text shown in the player
     saved[c.id] = { size: blob.size, at: Date.now() }; store.set(SAVED_KEY, saved);
     toast('تم الحفظ للاستماع دون إنترنت ✓');
   } catch (e) {
@@ -241,7 +306,7 @@ async function download(c) {
 async function removeSaved(ids) {
   try {
     const cache = await caches.open(OFF);
-    for (const id of ids) { const c = CLIPS.find(x => x.id === id); if (c) await cache.delete(absURL(c.src)); delete saved[id]; }
+    for (const id of ids) { const c = allClips().find(x => x.id === id); if (c) await cache.delete(absURL(c.src)); delete saved[id]; }
   } catch {}
   store.set(SAVED_KEY, saved); ids.forEach(repaint); renderSaved();
 }
@@ -249,7 +314,7 @@ function confirmRemove(c) { if (confirm(`حذف "${clipTitle(c)}" من المح�
 const fmtSize = n => n >= 1048576 ? `${(n / 1048576).toLocaleString('ar-EG', { maximumFractionDigits: 1 })} ميجا` : `${Math.ceil(n / 1024).toLocaleString('ar-EG')} كيلو`;
 async function renderSaved() {
   const root = $('#saved'); if (!root) return; root.innerHTML = '';
-  const ids = Object.keys(saved).filter(id => CLIPS.some(c => c.id === id));
+  const ids = Object.keys(saved).filter(id => allClips().some(c => c.id === id));
   const used = ids.reduce((s, id) => s + (saved[id].size || 0), 0);
   const head = el('div', { class: 'saved-head' });
   let free = '';
@@ -258,7 +323,7 @@ async function renderSaved() {
   if (ids.length) { const all = el('button', { class: 'pill danger' }, 'حذف الكل'); all.onclick = () => confirm('حذف كل التسجيلات المحفوظة من الجهاز؟') && removeSaved(ids); head.append(all); }
   root.append(head);
   if (!ids.length) { root.append(el('p', { class: 'empty-note' }, 'لا توجد تسجيلات محفوظة بعد. اضغطي على أيقونة السحابة بجانب أي تسجيل لحفظه والاستماع له دون إنترنت.')); return; }
-  CLIPS.filter(c => saved[c.id]).forEach(c => {
+  allClips().filter(c => saved[c.id]).forEach(c => {
     const card = clipCard(c);
     const del = el('button', { class: 'dl-btn del', 'aria-label': 'حذف من الجهاز', title: 'حذف من الجهاز' }, '🗑');
     del.onclick = e => { e.stopPropagation(); confirmRemove(c); };
@@ -276,7 +341,7 @@ addEventListener('online', netState); addEventListener('offline', netState); net
 const clipUrl = c => location.origin + location.pathname + '#clip=' + encodeURIComponent(c.id);
 $('#pShare').onclick = () => { $('#shareMsg').textContent = ''; $('#shareSheet').showModal(); };
 $('#shareLink').onclick = async () => {
-  const c = current, data = { title: clipTitle(c), text: `تفسير سورة البقرة — ${rangeText(c)}`, url: clipUrl(c) };
+  const c = current, data = { title: clipTitle(c), text: shareText(c), url: clipUrl(c) };
   if (navigator.share) { try { await navigator.share(data); } catch {} } else { copy(data.url); }
 };
 $('#copyLink').onclick = () => copy(clipUrl(current));
@@ -285,9 +350,9 @@ $('#shareFile').onclick = async () => {
   try {
     const blob = (await offlineBlob(c)) || await (await fetch(c.src)).blob();
     const ext = (blob.type.split('/')[1] || 'm4a').replace('mpeg', 'mp3').replace('mp4', 'm4a');
-    const file = new File([blob], `تفسير البقرة ${c.from}-${c.to}.${ext}`, { type: blob.type || 'audio/mp4' });
+    const file = new File([blob], `تفسير ${isMisc(c) ? surahName(c.surah) : 'البقرة'} ${c.from}-${c.to}.${ext}`, { type: blob.type || 'audio/mp4' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: clipTitle(c), text: `تفسير سورة البقرة — ${rangeText(c)}` });
+      await navigator.share({ files: [file], title: clipTitle(c), text: shareText(c) });
       $('#shareMsg').textContent = '';
     } else {
       const a = el('a', { href: URL.createObjectURL(blob), download: file.name }); a.click();
@@ -330,7 +395,9 @@ async function gh(path, opts = {}) {
 }
 let updateAdminUI = function () {
   $('#adminBtn').hidden = !isAdmin();
+  $('#miscAdd').hidden = !isAdmin();
   $('#adminLink').textContent = isAdmin() ? 'تسجيل خروج الأدمن' : 'دخول الأدمن';
+  renderMisc();
 }
 async function verifyToken(t) {
   const r = await fetch(GH, { headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json' } });
@@ -390,6 +457,7 @@ $('#keyForm').onsubmit = async e => {
   } catch {}
 })();
 $('#adminBtn').onclick = () => {
+  if (store.get('tab') === 'misc') return openMiscSheet();
   const last = CLIPS.reduce((m, c) => Math.max(m, c.to), 0);
   const f = $('#uploadForm');
   $('#upMsg').textContent = ''; $('#adminSheet').showModal();
@@ -437,6 +505,54 @@ $('#uploadForm').onsubmit = async e => {
   } catch (err) { msg('فشل الرفع: ' + err.message); }
   btn.disabled = false;
 };
+
+// read-modify-write a JSON file in the repo, retrying if someone else changed it meanwhile
+async function commitJSON(path, mutate, message) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const cur = await gh(`/contents/${path}?ref=${BRANCH}`, { cache: 'no-store' });
+    const list = mutate(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(cur.content.replace(/\n/g, '')), c => c.charCodeAt(0)))));
+    try {
+      return await gh('/contents/' + path, { method: 'PUT', body: JSON.stringify({ message, content: utf8b64(JSON.stringify(list, null, 2) + '\n'), sha: cur.sha, branch: BRANCH }) });
+    } catch (err) { if (attempt === 2) throw err; }
+  }
+}
+const fileDuration = file => new Promise(r => { const a = new Audio(); a.preload = 'metadata'; a.src = URL.createObjectURL(file); a.onloadedmetadata = () => r(Math.round(a.duration) || null); a.onerror = () => r(null); });
+function openMiscSheet() {
+  const sel = $('#miscSurah');
+  if (!sel.options.length) SURAHS.forEach(([name], i) => { if (i !== 1) sel.append(el('option', { value: i + 1 }, `${ar(i + 1)}. ${name}`)); });
+  sel.value = store.get('miscSurah', 3); sel.onchange();
+  $('#miscMsg').textContent = ''; $('#miscSheet').showModal();
+}
+$('#miscSurah').onchange = () => { const n = (SURAHS[$('#miscSurah').value - 1] || [0, 286])[1]; $('#miscForm').querySelectorAll('[type=number]').forEach(i => { i.max = n; i.placeholder = `1–${ar(n)}`; }); };
+$('#miscAdd').onclick = openMiscSheet;
+$('#miscForm').onsubmit = async e => {
+  e.preventDefault();
+  const form = e.target, f = new FormData(form), file = f.get('file');
+  const surah = +f.get('surah'), from = +f.get('from'), to = +f.get('to'), max = (SURAHS[surah - 1] || [0, 286])[1];
+  const msg = t => $('#miscMsg').textContent = t;
+  if (!surah || !from || !to) return msg('اختاري السورة واكتبي رقم أول آية وآخر آية.');
+  if (from > to) return msg('رقم "من" يجب ألا يكون أكبر من "إلى".');
+  if (to > max) return msg(`سورة ${surahName(surah)} فيها ${ar(max)} آية فقط.`);
+  if (file.size > 95 * 1024 * 1024) return msg('الملف أكبر من 95 ميجا.');
+  const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+  try {
+    store.set('miscSurah', surah);
+    const ext = (file.name.split('.').pop() || 'm4a').toLowerCase().replace('mp4', 'm4a');
+    const base = `s${surah}-${from}` + (from === to ? '' : `-${to}`);
+    let id = base; let n = 2; while (allClips().some(c => c.id === id)) id = `${base}_${n++}`;
+    const path = `audio/misc/${id}.${ext}`;
+    msg('جاري قراءة الملف…');
+    const duration = await fileDuration(file);
+    msg('جاري رفع الملف الصوتي…');
+    await gh('/contents/' + path, { method: 'PUT', body: JSON.stringify({ message: `Add misc recording ${id} (surah ${surah}, ayat ${from}-${to})`, content: b64(await file.arrayBuffer()), branch: BRANCH }) });
+    msg('جاري تحديث القائمة…');
+    const clip = { id, surah, from, to, src: path, title: f.get('title') || '', speaker: f.get('speaker') || '', duration, added: new Date().toISOString().slice(0, 10), pinned: !!f.get('pinned') };
+    await commitJSON('data/misc.json', list => { list.push(clip); list.sort((a, b) => a.surah - b.surah || a.from - b.from || a.to - b.to); return list; }, `List misc recording ${id}`);
+    MISC.push({ ...clip, src: URL.createObjectURL(file), origin: 'local' }); renderMisc();
+    form.reset(); $('#miscSurah').value = surah; msg('تم الرفع ✓ سيظهر للجميع خلال دقيقتين تقريباً.');
+  } catch (err) { msg('فشل الرفع: ' + err.message); }
+  btn.disabled = false;
+};
 updateAdminUI();
 
 /* ---------- misc ---------- */
@@ -458,7 +574,7 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
 });
 function openFromHash() {
   const m = location.hash.match(/clip=([^&]+)/);
-  const c = m && CLIPS.find(x => x.id === decodeURIComponent(m[1]));
+  const c = m && allClips().find(x => x.id === decodeURIComponent(m[1]));
   if (c && (!current || current.id !== c.id)) { play(c, true); audio.pause(); }
 }
 window.addEventListener('hashchange', openFromHash);

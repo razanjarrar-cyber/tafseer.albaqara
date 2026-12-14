@@ -130,3 +130,18 @@ input[type=password]{display:block;width:100%;margin-top:4px;padding:10px;border
 body.offline .top::after{content:"بدون إنترنت";position:absolute;left:16px;bottom:-22px;font-size:.72rem;background:var(--accent-2);color:#fff;padding:2px 8px;border-radius:999px}
 .top{position:sticky}
 .pill.danger{white-space:nowrap}
+/* miscellaneous tafseer tab */
+.misc-bar{display:flex;gap:8px;align-items:center;margin:8px 0}
+.misc-bar input{flex:1;min-width:0;padding:10px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.misc-bar .pill{white-space:nowrap}
+.star{flex:none;width:36px;height:44px;display:grid;place-items:center;font-size:1.25rem;color:var(--accent-2);background:none;border:0}
+.star.admin{color:var(--muted)}.star.admin.on{color:var(--accent-2)}
+.group-h.pin-h{color:var(--accent-2)}
+select{display:block;width:100%;margin-top:4px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+label.check{display:flex;gap:8px;align-items:center}
+.pages figure.surah-text{overflow:auto;justify-content:flex-start;padding:8px 4px}
+.surah-text h3{margin:6px 0 0;color:var(--accent);font-family:var(--quran);font-size:1.5rem}
+.surah-text .ayah-text{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;text-align:justify;width:100%;margin:8px 0}
+.ayah-no{color:var(--accent-2);font-size:1rem}
+.tabs{overflow-x:auto;scrollbar-width:none}
+.tabs button{white-space:nowrap;font-size:.88rem;padding:8px 6px;flex:1 0 auto}
