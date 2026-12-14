@@ -39,7 +39,7 @@
 <nav class="tabs" role="tablist">
   <button role="tab" data-tab="tree" class="active">شجرة الآيات</button>
   <button role="tab" data-tab="list">التسجيلات</button>
-  <button role="tab" data-tab="misc">تفاسير متفرقة</button>
+  <button role="tab" data-tab="misc">مواضع متفرقة</button>
   <button role="tab" data-tab="saved">المحفوظة</button>
 </nav>
 
@@ -48,7 +48,7 @@
   <section id="list" class="view" hidden></section>
   <section id="misc" class="view" hidden>
     <div class="misc-bar">
-      <input id="miscSearch" type="search" placeholder="ابحثي باسم السورة أو رقم الآية أو العنوان…" aria-label="بحث في التفاسير المتفرقة" autocomplete="off">
+      <input id="miscSearch" type="search" placeholder="ابحثي باسم السورة أو رقم الآية أو العنوان…" aria-label="بحث في المواضع المتفرقة" autocomplete="off">
       <button id="miscAdd" class="pill" hidden>＋ إضافة</button>
     </div>
     <div id="miscList"></div>
@@ -139,7 +139,7 @@
 
 <!-- admin upload: miscellaneous tafseer from other surahs -->
 <dialog id="miscSheet" class="sheet">
-  <div class="sheet-head"><h2>إضافة تفسير متفرق</h2><button class="icon-btn" data-close aria-label="إغلاق">✕</button></div>
+  <div class="sheet-head"><h2>إضافة موضع متفرق</h2><button class="icon-btn" data-close aria-label="إغلاق">✕</button></div>
   <form id="miscForm">
     <label>السورة <select name="surah" id="miscSurah" required></select></label>
     <div class="row">

@@ -128,7 +128,7 @@ function renderMisc() {
   const root = $('#miscList'); if (!root) return; root.innerHTML = '';
   const q = $('#miscSearch').value.trim();
   const items = miscSorted().filter(c => !q || miscMatches(c, q));
-  if (!MISC.length) { root.append(el('p', { class: 'empty-note' }, isAdmin() ? 'لا توجد تفاسير متفرقة بعد. اضغطي "＋ إضافة" لرفع أول تسجيل.' : 'لا توجد تفاسير متفرقة بعد.')); return; }
+  if (!MISC.length) { root.append(el('p', { class: 'empty-note' }, isAdmin() ? 'لا توجد مواضع متفرقة بعد. اضغطي "＋ إضافة" لرفع أول تسجيل.' : 'لا توجد مواضع متفرقة بعد.')); return; }
   if (!items.length) { root.append(el('p', { class: 'empty-note' }, `لا توجد نتائج لـ "${q}".`)); return; }
   let last = null;
   for (const c of items) {
