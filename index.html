@@ -155,6 +155,25 @@
   </form>
 </dialog>
 
+<!-- admin: edit / delete a recording -->
+<dialog id="editSheet" class="sheet">
+  <div class="sheet-head"><h2>تعديل التسجيل</h2><button class="icon-btn" data-close aria-label="إغلاق">✕</button></div>
+  <form id="editForm">
+    <label id="editSurahRow">السورة <select name="surah" id="editSurah"></select></label>
+    <div class="row">
+      <label>من الآية <input type="number" name="from" min="1"></label>
+      <label>إلى الآية <input type="number" name="to" min="1"></label>
+    </div>
+    <label>العنوان <input type="text" name="title"></label>
+    <label>الشيخ / المصدر <input type="text" name="speaker"></label>
+    <label>استبدال الملف الصوتي (اختياري) <input type="file" name="file" accept="audio/*,video/mp4,.m4a,.mp3"></label>
+    <label class="check" id="editPinRow"><input type="checkbox" name="pinned"> تثبيت بنجمة في الأعلى</label>
+    <button class="wide" type="submit">حفظ التعديلات</button>
+    <button class="wide danger" type="button" id="editDelete">حذف التسجيل</button>
+    <p id="editMsg" class="muted"></p>
+  </form>
+</dialog>
+
 <div id="toast" class="toast" hidden role="status"></div>
 <audio id="audio" preload="metadata"></audio>
 <script type="module" src="app.js"></script>

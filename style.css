@@ -145,3 +145,6 @@ label.check{display:flex;gap:8px;align-items:center}
 .ayah-no{color:var(--accent-2);font-size:1rem}
 .tabs{overflow-x:auto;scrollbar-width:none}
 .tabs button{white-space:nowrap;font-size:.88rem;padding:8px 6px;flex:1 0 auto}
+.edit-btn{flex:none;width:36px;height:44px;display:grid;place-items:center;font-size:1.15rem;color:var(--muted);background:none;border:0}
+.wide.danger{background:#f6e3e1;color:#9b2c22}
+@media (prefers-color-scheme:dark){.wide.danger{background:#4a2421;color:#f3c9c4}}
