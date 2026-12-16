@@ -120,6 +120,18 @@
     "pinned": false
   },
   {
+    "id": "s111-1-5",
+    "surah": 111,
+    "from": 1,
+    "to": 5,
+    "src": "audio/misc/s111-1-5.m4a",
+    "title": "",
+    "speaker": "",
+    "duration": 657,
+    "added": "2026-12-16",
+    "pinned": false
+  },
+  {
     "id": "m-2026-12-16",
     "surah": null,
     "from": null,
