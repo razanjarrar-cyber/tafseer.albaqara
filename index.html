@@ -48,7 +48,7 @@
   <section id="list" class="view" hidden></section>
   <section id="misc" class="view" hidden>
     <div class="misc-bar">
-      <input id="miscSearch" type="search" placeholder="ابحثي باسم السورة أو رقم الآية أو العنوان…" aria-label="بحث في المواضع المتفرقة" autocomplete="off">
+      <input id="miscSearch" type="search" placeholder="ابحث باسم السورة أو رقم الآية أو العنوان…" aria-label="بحث في المواضع المتفرقة" autocomplete="off">
       <button id="miscAdd" class="pill" hidden>＋ إضافة</button>
     </div>
     <div id="miscList"></div>
@@ -113,7 +113,7 @@
     <p id="loginMsg" class="muted"></p>
   </form>
   <form id="keyForm" hidden>
-    <p>خطوة لمرة واحدة فقط: الصقي مفتاح GitHub ليتمكن التطبيق من حفظ التسجيلات. يُحفظ بأمان في حسابك ولن يُطلب مرة أخرى.</p>
+    <p>خطوة لمرة واحدة فقط: الصق مفتاح GitHub ليتمكن التطبيق من حفظ التسجيلات. يُحفظ بأمان في حسابك ولن يُطلب مرة أخرى.</p>
     <label>مفتاح GitHub <input type="password" name="token" autocomplete="off" required dir="ltr"></label>
     <button class="wide" type="submit">حفظ</button>
     <p id="keyMsg" class="muted"></p>
@@ -129,7 +129,7 @@
       <label>من الآية <input type="number" name="from" min="1" max="286" placeholder="تلقائي"></label>
       <label>إلى الآية <input type="number" name="to" min="1" max="286" placeholder="تلقائي"></label>
     </div>
-    <p class="muted">اتركي رقمي الآيات فارغين ليحددهما التطبيق تلقائياً من الصوت.</p>
+    <p class="muted">اترك رقمي الآيات فارغين ليحددهما التطبيق تلقائياً من الصوت.</p>
     <label>العنوان (اختياري) <input type="text" name="title" placeholder="مثلاً: الدرس الأول"></label>
     <label>الشيخ / المصدر (اختياري) <input type="text" name="speaker"></label>
     <button class="wide" type="submit">رفع</button>
@@ -141,13 +141,13 @@
 <dialog id="miscSheet" class="sheet">
   <div class="sheet-head"><h2>إضافة موضع متفرق</h2><button class="icon-btn" data-close aria-label="إغلاق">✕</button></div>
   <form id="miscForm">
-    <label>السورة <select name="surah" id="miscSurah" required></select></label>
+    <label>السورة (اختياري) <select name="surah" id="miscSurah"></select></label>
     <div class="row">
       <label>من الآية <input type="number" name="from" min="1" required></label>
       <label>إلى الآية <input type="number" name="to" min="1" required></label>
     </div>
     <label>الملف الصوتي <input type="file" name="file" accept="audio/*,video/mp4,.m4a,.mp3" required></label>
-    <label>العنوان (اختياري) <input type="text" name="title" placeholder="مثلاً: درس رمضان"></label>
+    <label>العنوان (مطلوب إن لم تحدد السورة) <input type="text" name="title" placeholder="مثلاً: درس رمضان"></label>
     <label>الشيخ / المصدر (اختياري) <input type="text" name="speaker"></label>
     <label class="check"><input type="checkbox" name="pinned"> تثبيت بنجمة في الأعلى</label>
     <button class="wide" type="submit">رفع</button>
