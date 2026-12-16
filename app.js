@@ -111,6 +111,7 @@ function clipCard(c) {
   main.onclick = () => { closeDialogs(); play(c, true); };
   card.append(main);
   const star = isMisc(c) && starButton(c); if (star) card.append(star);
+  if (isAdmin()) { const ed = el('button', { class: 'edit-btn', title: 'تعديل أو حذف', 'aria-label': 'تعديل أو حذف' }, '✎'); ed.onclick = e => { e.stopPropagation(); openEdit(c); }; card.append(ed); }
   card.append(dlButton(c));
   return card;
 }
@@ -398,7 +399,7 @@ let updateAdminUI = function () {
   $('#adminBtn').hidden = !isAdmin();
   $('#miscAdd').hidden = !isAdmin();
   $('#adminLink').textContent = isAdmin() ? 'تسجيل خروج الأدمن' : 'دخول الأدمن';
-  renderMisc();
+  if (AYAT.length) renderList(); renderMisc();
 }
 async function verifyToken(t) {
   const r = await fetch(GH, { headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json' } });
@@ -501,7 +502,7 @@ $('#uploadForm').onsubmit = async e => {
         break;
       } catch (err) { if (attempt === 2) throw err; }
     }
-    CLIPS.push({ ...clip, src: URL.createObjectURL(file), origin: 'local' }); render();
+    CLIPS.push({ ...clip, src: URL.createObjectURL(file), repoSrc: path, origin: 'local' }); render();
     form.reset(); msg('تم الرفع ✓ سيظهر للجميع خلال دقيقتين تقريباً.');
   } catch (err) { msg('فشل الرفع: ' + err.message); }
   btn.disabled = false;
@@ -553,10 +554,92 @@ $('#miscForm').onsubmit = async e => {
     msg('جاري تحديث القائمة…');
     const clip = { id, surah: surah || null, from: surah ? from : null, to: surah ? to : null, src: path, title: f.get('title') || '', speaker: f.get('speaker') || '', duration, added: new Date().toISOString().slice(0, 10), pinned: !!f.get('pinned') };
     await commitJSON('data/misc.json', list => { list.push(clip); list.sort((a, b) => (a.surah || 999) - (b.surah || 999) || a.from - b.from || a.to - b.to); return list; }, `List misc recording ${id}`);
-    MISC.push({ ...clip, src: URL.createObjectURL(file), origin: 'local' }); renderMisc();
+    MISC.push({ ...clip, src: URL.createObjectURL(file), repoSrc: path, origin: 'local' }); renderMisc();
     form.reset(); $('#miscSurah').value = surah || ''; $('#miscSurah').onchange(); msg('تم الرفع ✓ سيظهر للجميع خلال دقيقتين تقريباً.');
   } catch (err) { msg('فشل الرفع: ' + err.message); }
   btn.disabled = false;
+};
+/* ---------- admin: edit / delete a recording (Al-Baqara or misc) ---------- */
+let editing = null;
+const listPath = c => isMisc(c) ? 'data/misc.json' : 'data/clips.json';
+const repoPath = c => c.repoSrc || c.src;
+const sortList = (list, misc) => list.sort((a, b) => (misc ? (a.surah || 999) - (b.surah || 999) : 0) || a.from - b.from || a.to - b.to);
+async function deleteRepoFile(path, message) {
+  const cur = await gh(`/contents/${path}?ref=${BRANCH}`, { cache: 'no-store' });
+  await gh('/contents/' + path, { method: 'DELETE', body: JSON.stringify({ message, sha: cur.sha, branch: BRANCH }) });
+}
+function openEdit(c) {
+  editing = c; closeDialogs();
+  const form = $('#editForm'), misc = isMisc(c), sel = $('#editSurah');
+  form.reset(); $('#editMsg').textContent = '';
+  $('#editSurahRow').hidden = !misc; $('#editPinRow').hidden = !misc;
+  if (misc && !sel.options.length) { sel.append(el('option', { value: '' }, '— بدون سورة —')); SURAHS.forEach(([name], i) => { if (i !== 1) sel.append(el('option', { value: i + 1 }, `${ar(i + 1)}. ${name}`)); }); }
+  if (misc) sel.value = c.surah || '';
+  const F = form.elements;
+  F.from.value = c.from || ''; F.to.value = c.to || '';
+  F.title.value = c.title || ''; F.speaker.value = c.speaker || ''; F.pinned.checked = !!c.pinned;
+  editRange();
+  $('#editSheet').showModal();
+}
+function editRange() {
+  const misc = editing && isMisc(editing), v = misc ? $('#editSurah').value : 2, n = (SURAHS[v - 1] || [0, 286])[1];
+  $('#editForm').querySelectorAll('[type=number]').forEach(i => { i.max = n; i.disabled = !v; i.required = !!v; if (!v) i.value = ''; i.placeholder = v ? `1–${ar(n)}` : 'بدون سورة'; });
+}
+$('#editSurah').onchange = editRange;
+$('#editForm').onsubmit = async e => {
+  e.preventDefault();
+  const c = editing, misc = isMisc(c), form = e.target, f = new FormData(form), file = f.get('file');
+  const surah = misc ? +f.get('surah') || null : 2, from = +f.get('from') || null, to = +f.get('to') || null;
+  const max = (SURAHS[(surah || 2) - 1] || [0, 286])[1], title = String(f.get('title') || '').trim();
+  const msg = t => $('#editMsg').textContent = t;
+  if (misc && !surah && !title) return msg('بدون سورة: اكتب عنواناً للتسجيل.');
+  if (surah && (!from || !to)) return msg('اكتب رقم أول آية وآخر آية.');
+  if (surah && from > to) return msg('رقم "من" يجب ألا يكون أكبر من "إلى".');
+  if (surah && to > max) return msg(`السورة فيها ${ar(max)} آية فقط.`);
+  if (file && file.size > 95 * 1024 * 1024) return msg('الملف أكبر من 95 ميجا.');
+  const patch = { from, to, title, speaker: String(f.get('speaker') || '').trim() };
+  if (misc) { patch.surah = surah; patch.pinned = !!f.get('pinned'); }
+  const btns = form.querySelectorAll('button'); btns.forEach(b => b.disabled = true);
+  try {
+    const oldPath = repoPath(c); let newPath = null;
+    if (file && file.size) {
+      const ext = (file.name.split('.').pop() || 'm4a').toLowerCase().replace('mp4', 'm4a');
+      newPath = `${oldPath.slice(0, oldPath.lastIndexOf('/'))}/${c.id}_v${Date.now().toString(36)}.${ext}`;
+      msg('جاري قراءة الملف…'); patch.duration = await fileDuration(file);
+      msg('جاري رفع الملف الصوتي الجديد…');
+      await gh('/contents/' + newPath, { method: 'PUT', body: JSON.stringify({ message: `Replace audio of ${c.id}`, content: b64(await file.arrayBuffer()), branch: BRANCH }) });
+      patch.src = newPath;
+    }
+    msg('جاري حفظ التعديلات…');
+    let found = false;
+    await commitJSON(listPath(c), list => { const x = list.find(i => i.id === c.id); if (x) { found = true; Object.assign(x, patch); } return sortList(list, misc); }, `Edit recording ${c.id}`);
+    if (!found) throw new Error('لم يُعثر على التسجيل في القائمة');
+    if (newPath) {
+      if (saved[c.id]) await removeSaved([c.id]);
+      deleteRepoFile(oldPath, `Remove old audio of ${c.id}`).catch(() => {});
+      Object.assign(c, patch, { src: URL.createObjectURL(file), repoSrc: newPath });
+      if (current === c) { current = null; audio.pause(); play(c); audio.pause(); }
+    } else Object.assign(c, patch);
+    if (current === c) { $('#pTitle').textContent = $('#mTitle').textContent = clipTitle(c); $('#pRange').textContent = $('#mRange').textContent = rangeText(c); buildPages(c); }
+    render(); $('#editSheet').close(); toast('تم حفظ التعديلات ✓ تظهر للجميع خلال دقيقتين تقريباً.');
+  } catch (err) { msg('تعذّر الحفظ: ' + err.message); }
+  btns.forEach(b => b.disabled = false);
+};
+$('#editDelete').onclick = async () => {
+  const c = editing; if (!c) return;
+  if (!confirm(`حذف "${clipTitle(c)}" نهائياً من التطبيق للجميع؟\nلا يمكن التراجع عن الحذف.`)) return;
+  const msg = t => $('#editMsg').textContent = t, btns = $('#editForm').querySelectorAll('button');
+  btns.forEach(b => b.disabled = true);
+  try {
+    msg('جاري الحذف…');
+    await commitJSON(listPath(c), list => list.filter(i => i.id !== c.id), `Delete recording ${c.id}`);
+    deleteRepoFile(repoPath(c), `Delete audio of ${c.id}`).catch(() => {});
+    if (saved[c.id]) await removeSaved([c.id]);
+    if (current === c) { audio.pause(); audio.removeAttribute('src'); current = null; $('#mini').hidden = true; showPlayer(false); history.replaceState(null, '', location.pathname); }
+    const L = isMisc(c) ? MISC : CLIPS; L.splice(L.indexOf(c), 1);
+    render(); $('#editSheet').close(); toast('تم حذف التسجيل ✓');
+  } catch (err) { msg('تعذّر الحذف: ' + err.message); }
+  btns.forEach(b => b.disabled = false);
 };
 updateAdminUI();
 
