@@ -371,11 +371,21 @@ let ghToken = '';
 const adminToken = () => ghToken;
 const isAdmin = () => !!ghToken;
 const ADMIN_DOMAIN = '@tafseer-albaqara.app';
-const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
+// Firebase is served from our own site (vendor/) so blockers, DNS filters or old certificates that stop
+// www.gstatic.com on some devices can't break login; the Google CDN stays as a fallback.
+const FB_SOURCES = ['/vendor/firebase-10.12.2/', 'https://www.gstatic.com/firebasejs/10.12.2/'];
 let fbx = null; // lazily loaded Firebase auth + firestore
+async function loadFirebaseModules() {
+  let last;
+  for (const base of FB_SOURCES) {
+    try { return await Promise.all(['app', 'auth', 'firestore'].map(n => import(base + 'firebase-' + n + '.js'))); }
+    catch (e) { last = e; }
+  }
+  throw Object.assign(new Error('module-load'), { code: 'module-load', cause: last });
+}
 async function firebase() {
   if (fbx) return fbx;
-  const [{ initializeApp }, au, fs] = await Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js')]);
+  const [{ initializeApp }, au, fs] = await loadFirebaseModules();
   const cfg = await (await fetch('/__/firebase/init.json')).json();
   const app = initializeApp(cfg);
   fbx = { au, fs, auth: au.getAuth(app), db: fs.getFirestore(app) };
@@ -429,6 +439,7 @@ $('#loginForm').onsubmit = async e => {
     msg(/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c) ? 'اسم المستخدم أو كلمة المرور غير صحيحة.'
       : /too-many-requests/.test(c) ? 'محاولات كثيرة، حاول بعد قليل.'
       : /permission-denied/.test(c) ? 'هذا الحساب ليس حساب الأدمن، أو قواعد Firestore لم تُضبط بعد.'
+      : /module-load/.test(c) ? 'تعذّر تحميل ملفات الدخول على هذا الجهاز. تأكد من الاتصال بالإنترنت وأغلق التطبيق وافتحه من جديد، وإن استمر حدِّث المتصفح.'
       : /no-firestore|unavailable|failed-precondition/.test(c) ? 'تم الدخول، لكن قاعدة بيانات Firestore غير مفعّلة بعد في Firebase.' : 'تعذّر الدخول: ' + (err.message || c));
   }
 };
